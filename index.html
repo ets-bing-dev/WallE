@@ -5,7 +5,7 @@
   <style>
     body {
       font-family: Arial, sans-serif;
-      background: #222;
+      background: #1c1c1c;
       color: white;
       display: flex;
       flex-direction: column;
@@ -37,65 +37,177 @@
       background: #f2b544;
     }
 
+    button:hover {
+      background: #ffd36e;
+    }
+
     .controls {
       margin-top: 20px;
       display: flex;
       gap: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
     }
 
     label {
       display: flex;
       flex-direction: column;
       font-size: 14px;
+      gap: 6px;
+    }
+
+    .preset-buttons {
+      display: flex;
+      gap: 10px;
+      margin-top: 15px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .preset-buttons button {
+      font-size: 16px;
+      padding: 8px 14px;
+      margin-top: 0;
     }
   </style>
 </head>
 <body>
 
-  <h1>Wall-E-ish Voice Controller</h1>
+  <h1>Wall-E Alien Robot Voice</h1>
 
   <textarea id="textInput" placeholder="Type what Wall-E should say...">Eee-va?</textarea>
+
+  <div class="preset-buttons">
+    <button onclick="setText('Wall-E')">Wall-E</button>
+    <button onclick="setText('Eee-va?')">Eee-va?</button>
+    <button onclick="setText('Directive?')">Directive?</button>
+    <button onclick="setText('Ta-da!')">Ta-da!</button>
+    <button onclick="setText('Ooooooh')">Ooooooh</button>
+  </div>
 
   <div class="controls">
     <label>
       Pitch
-      <input id="pitch" type="range" min="0.1" max="2" value="1.6" step="0.1">
+      <input id="pitch" type="range" min="0.1" max="2" value="1.8" step="0.1">
     </label>
 
     <label>
       Speed
-      <input id="rate" type="range" min="0.4" max="2" value="0.75" step="0.05">
+      <input id="rate" type="range" min="0.4" max="2" value="0.7" step="0.05">
+    </label>
+
+    <label>
+      Beepiness
+      <input id="beepiness" type="range" min="1" max="8" value="5" step="1">
+    </label>
+
+    <label>
+      Weirdness
+      <input id="weirdness" type="range" min="1" max="10" value="7" step="1">
     </label>
   </div>
 
-  <button onclick="speak()">Speak</button>
+  <button onclick="speakAlienRobot()">Speak</button>
 
   <script>
-    function speak() {
+    let audioContext;
+
+    function getAudioContext() {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      return audioContext;
+    }
+
+    function setText(text) {
+      document.getElementById("textInput").value = text;
+    }
+
+    function playBeep(frequency, startTime, duration, volume = 0.08) {
+      const ctx = getAudioContext();
+
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      oscillator.type = "square";
+      oscillator.frequency.setValueAtTime(frequency, startTime);
+
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+
+      oscillator.start(startTime);
+      oscillator.stop(startTime + duration);
+    }
+
+    function playAlienChirpSequence() {
+      const ctx = getAudioContext();
+      const now = ctx.currentTime;
+
+      const beepiness = parseInt(document.getElementById("beepiness").value);
+      const weirdness = parseInt(document.getElementById("weirdness").value);
+
+      for (let i = 0; i < beepiness; i++) {
+        const randomOffset = Math.random() * 500 * weirdness;
+        const frequency = 500 + randomOffset + i * 80;
+        const startTime = now + i * 0.07;
+        const duration = 0.04 + Math.random() * 0.05;
+
+        playBeep(frequency, startTime, duration);
+      }
+    }
+
+    function playEndingChirps() {
+      const ctx = getAudioContext();
+      const now = ctx.currentTime;
+
+      playBeep(1200, now, 0.05);
+      playBeep(900, now + 0.08, 0.05);
+      playBeep(1500, now + 0.16, 0.06);
+    }
+
+    function speakAlienRobot() {
       const text = document.getElementById("textInput").value;
       const pitch = parseFloat(document.getElementById("pitch").value);
       const rate = parseFloat(document.getElementById("rate").value);
 
-      const utterance = new SpeechSynthesisUtterance(text);
-
-      utterance.pitch = pitch;
-      utterance.rate = rate;
-      utterance.volume = 1.0;
-
-      const voices = speechSynthesis.getVoices();
-
-      const preferredVoice = voices.find(voice =>
-        voice.name.toLowerCase().includes("google") ||
-        voice.name.toLowerCase().includes("alex") ||
-        voice.name.toLowerCase().includes("daniel")
-      );
-
-      if (preferredVoice) {
-        utterance.voice = preferredVoice;
+      if (!text.trim()) {
+        return;
       }
 
       speechSynthesis.cancel();
-      speechSynthesis.speak(utterance);
+
+      playAlienChirpSequence();
+
+      setTimeout(() => {
+        const utterance = new SpeechSynthesisUtterance(text);
+
+        utterance.pitch = pitch;
+        utterance.rate = rate;
+        utterance.volume = 1.0;
+
+        const voices = speechSynthesis.getVoices();
+
+        const preferredVoice = voices.find(voice =>
+          voice.name.toLowerCase().includes("google") ||
+          voice.name.toLowerCase().includes("alex") ||
+          voice.name.toLowerCase().includes("daniel") ||
+          voice.name.toLowerCase().includes("fred")
+        );
+
+        if (preferredVoice) {
+          utterance.voice = preferredVoice;
+        }
+
+        utterance.onend = () => {
+          playEndingChirps();
+        };
+
+        speechSynthesis.speak(utterance);
+      }, 450);
     }
 
     speechSynthesis.onvoiceschanged = () => {
